@@ -14,6 +14,7 @@ class HomeFragment : Fragment() {
 
     private lateinit var fabApps: FloatingActionButton
     private lateinit var imageButtonExit: ImageButton
+    private lateinit var imageButtonSettings: ImageButton
 
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
@@ -23,17 +24,31 @@ class HomeFragment : Fragment() {
 
         fabApps = v.findViewById(R.id.floatingActionButton)
         imageButtonExit = v.findViewById(R.id.imageButton_exit)
+        imageButtonSettings = v.findViewById(R.id.imageButton_settings)
 
+        // Open apps list
         fabApps.setOnClickListener {
             requireActivity().supportFragmentManager.beginTransaction()
-                .replace(R.id.fragmentContainerView, AppsListFragment()).commit()
+                .replace(R.id.fragmentContainerView, AppsListFragment())
+                .commit()
         }
 
+        // Stop kiosk mode
         imageButtonExit.setOnClickListener {
             KioskUtil.stopKioskMode(requireActivity())
+        }
+
+        // Open Settings with password prompt
+        imageButtonSettings.setOnClickListener {
+            KioskUtil.openSettingsWithPassword(requireActivity(), "1234")
         }
 
         return v
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Restart kiosk mode automatically when returning from Settings
+        KioskUtil.startKioskMode(requireActivity())
+    }
 }

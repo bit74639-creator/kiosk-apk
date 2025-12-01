@@ -2,35 +2,30 @@ package com.osamaalek.kiosklauncher.vpn
 
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
-import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.InetSocketAddress
-import java.nio.file.attribute.AclEntry
+import java.io.FileInputStream
+import java.io.FileOutputStream
 
-class DomainFilterVPN {
+class MyVpnService : VpnService(), Runnable {
 
     private var vpnInterface: ParcelFileDescriptor? = null
     private var running = false
 
-    private val allowList = listOf(
-        "google.com",
-        "youtube.com"
-    )
-
-    private val blockList = listOf(
-        "facebook.com",
-        "instagram.com",
-        "tiktok.com"
-    )
+    // Your DNS server
+    private val forcedDns = "192.168.101.21"
 
     override fun onCreate() {
         super.onCreate()
         running = true
 
-        val builder = AclEntry.Builder()
+        val builder = Builder()
+
+        // Create VPN tunnel address (virtual)
         builder.addAddress("10.0.0.2", 32)
-        builder.addDnsServer("8.8.8.8")
-        builder.addDnsServer("8.8.4.4")
+
+        // FORCE DNS here
+        builder.addDnsServer(forcedDns)
+
+        // Route ALL traffic into VPN (so DNS MUST use your server)
         builder.addRoute("0.0.0.0", 0)
 
         vpnInterface = builder.establish()
@@ -38,37 +33,37 @@ class DomainFilterVPN {
         Thread(this).start()
     }
 
+
     override fun onDestroy() {
         running = false
         vpnInterface?.close()
         super.onDestroy()
     }
 
-    override fun run() {
-        val socket = DatagramSocket()
-        socket.soTimeout = 0
 
-        val packet = ByteArray(1024)
-        val dp = DatagramPacket(packet, packet.size)
+    override fun run() {
+
+        // Read packets from VPN TUN interface
+        val input = FileInputStream(vpnInterface!!.fileDescriptor)
+        val output = FileOutputStream(vpnInterface!!.fileDescriptor)
+
+        val packet = ByteArray(32767)
 
         while (running) {
-            socket.receive(dp)
-            val domain = extractDomainFromDns(packet)
+            val length = input.read(packet)
+            if (length > 0) {
 
-            if (domain != null) {
-                if (blockList.contains(domain)) {
-                    // Reject domain
-                    continue
-                }
+                // TODO: Optional - inspect DNS queries here
+                // parseDnsPacket(packet)
+
+                // Immediately write packet back (no routing)
+                output.write(packet, 0, length)
             }
-
-            // Forward normally
-            socket.send(dp)
         }
     }
 
-    private fun extractDomainFromDns(data: ByteArray): String? {
-        // TODO: Parse DNS request (simple parser)
+    // (Optional) extract domain from DNS packet - not required just for DNS override
+    private fun parseDnsPacket(packet: ByteArray): String? {
         return null
     }
 }
